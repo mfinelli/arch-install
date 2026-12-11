@@ -1,26 +1,34 @@
 ---
-- name: Downloading Datadog APT signing key
+- name: Removing old Datadog APT signing key
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/keyrings/datadog-archive-keyring.asc
+    - /usr/share/keyrings/datadog-archive-keyring.gpg
+
+- name: Downloading Vector APT signing key
   ansible.builtin.get_url:
-    dest: /etc/apt/keyrings/datadog-archive-keyring.asc
+    dest: /etc/apt/keyrings/vector-archive-keyring.asc
     group: root
     mode: "0644"
     owner: root
-    url: https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public
-  register: monitoring_datadog_key
+    url: https://install.datadoghq.com/vector/keys/vector-packages.asc
+  register: monitoring_vector_key
 
 - name: Deleting existing keyring file
   ansible.builtin.file:
-    path: /usr/share/keyrings/datadog-archive-keyring.gpg
+    path: /usr/share/keyrings/vector-archive-keyring.gpg
     state: absent
-  when: monitoring_datadog_key.changed # noqa no-handler
+  when: monitoring_vector_key.changed # noqa no-handler
 
-- name: Adding Datadog APT signing key
+- name: Adding Vector APT signing key
   ansible.builtin.command:
     cmd: >-
-      gpg --dearmor -o /usr/share/keyrings/datadog-archive-keyring.gpg
-      /etc/apt/keyrings/datadog-archive-keyring.asc
-    creates: "{{ monitoring_datadog_key.changed | ternary('',
-      '/usr/share/keyrings/datadog-archive-keyring.gpg') | default(omit,
+      gpg --dearmor -o /usr/share/keyrings/vector-archive-keyring.gpg
+      /etc/apt/keyrings/vector-archive-keyring.asc
+    creates: "{{ monitoring_vector_key.changed | ternary('',
+      '/usr/share/keyrings/vector-archive-keyring.gpg') | default(omit,
       true) }}"
 
 - name: Adding the vector repository
