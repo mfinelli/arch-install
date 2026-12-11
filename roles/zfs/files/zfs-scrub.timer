@@ -1,5 +1,5 @@
 [Unit]
-Description=Monthy ZFS scrub on %I
+Description=Monthly ZFS scrub on %I
 
 [Timer]
 OnCalendar=monthly

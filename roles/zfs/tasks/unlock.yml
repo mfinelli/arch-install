@@ -6,15 +6,30 @@
     mode: "0644"
     owner: root
     src: zfs-unlock.service
+  notify: Reload systemd
+
+# keys are added by hand after the first run (see README), so a missing key
+# is skipped instead of failing the play
+- name: Checking for pool keys
+  ansible.builtin.stat:
+    get_attributes: false
+    get_checksum: false
+    get_mime: false
+    path: /root/{{ item }}.key
+  loop: "{{ zfs_pools[ansible_hostname] }}"
+  register: zfs_pool_keys
 
 - name: Ensuring permissions for keys
+  when: item.stat.exists
   ansible.builtin.file:
     group: root
     mode: "0400"
     owner: root
-    path: /root/{{ item }}.key
+    path: "{{ item.stat.path }}"
     state: file
-  loop: "{{ zfs_pools[ansible_hostname] }}"
+  loop: "{{ zfs_pool_keys.results }}"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Enabling zfs unlock services
   ansible.builtin.systemd:
@@ -22,14 +37,26 @@
     name: zfs-unlock@{{ item }}.service
   loop: "{{ zfs_pools[ansible_hostname] }}"
 
+- name: Checking for dataset keys
+  ansible.builtin.stat:
+    get_attributes: false
+    get_checksum: false
+    get_mime: false
+    path: /root/{{ item | replace('/', '-') }}.key
+  loop: "{{ zfs_unlock_datasets[ansible_hostname] | default([]) }}"
+  register: zfs_dataset_keys
+
 - name: Ensuring permissions for dataset keys
+  when: item.stat.exists
   ansible.builtin.file:
     group: root
     mode: "0400"
     owner: root
-    path: /root/{{ item | replace('/', '-') }}.key
+    path: "{{ item.stat.path }}"
     state: file
-  loop: "{{ zfs_unlock_datasets[ansible_hostname] | default([]) }}"
+  loop: "{{ zfs_dataset_keys.results }}"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Enabling zfs unlock services for datasets
   ansible.builtin.systemd:
@@ -47,6 +74,12 @@
   loop:
     - service
     - timer
+  notify: Reload systemd
+
+# load changed unit files before enabling/using them below
+- name: Applying systemd unit changes
+  ansible.builtin.meta: flush_handlers
+
 
 - name: Enabling zfs scrub timer
   ansible.builtin.systemd:

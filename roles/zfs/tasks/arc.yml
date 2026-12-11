@@ -13,3 +13,19 @@
   ansible.builtin.file:
     path: /etc/modprobe.d/zfs-arc.conf
     state: absent
+
+# zfs_arc_max can also be changed on the running module, so apply it now
+# instead of waiting for a reboot (0 restores the OpenZFS default)
+- name: Applying zfs arc limit to the running module
+  ansible.builtin.shell:
+    cmd: |
+      f=/sys/module/zfs/parameters/zfs_arc_max
+      [ -w "$f" ] || exit 0
+      [ "$(cat "$f")" = "{{ zfs_arc_max_bytes }}" ] && exit 0
+      echo "{{ zfs_arc_max_bytes }}" > "$f"
+      echo changed
+  register: zfs_arc_runtime
+  changed_when: "'changed' in zfs_arc_runtime.stdout"
+  vars:
+    zfs_arc_max_bytes: "{{ zfs_arc_max[ansible_hostname] | human_to_bytes
+      if ansible_hostname in zfs_arc_max else 0 }}"

@@ -1,8 +1,16 @@
 [Unit]
 Description=ZFS scrub on %I
-After=zfs-unlock@%i.service zfs-mount.service
-Requires=zfs-unlock@%i.service
+# a scrub only needs the pool imported; it works on encrypted datasets
+# without their keys loaded
+After=zfs-import.target
 
 [Service]
-Type=oneshot
-ExecStart=/usr/sbin/zpool scrub %I
+Type=exec
+# skip (without failing) if a scrub is already running; a paused scrub
+# doesn't match, so starting the unit resumes it
+ExecCondition=/bin/sh -c '! /usr/sbin/zpool status %I | grep -q "scrub in progress"'
+# -w keeps the unit active for as long as the scrub runs
+ExecStart=/usr/sbin/zpool scrub -w %I
+# ExecStop also runs after a normal exit; $MAINPID is only set when the
+# unit is stopped while the scrub is still running, in which case pause it
+ExecStop=/bin/sh -c '[ -z "$MAINPID" ] || /usr/sbin/zpool scrub -p %I'

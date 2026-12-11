@@ -24,13 +24,11 @@ zfs_arc_max:
   calliope: 2G
 ```
 
-The limit applies when the `zfs` module loads, so it takes effect after a
-reboot. To apply it without rebooting (this only works if the module is not
-currently in use):
-
-```sh
-sudo modprobe -r zfs && sudo modprobe zfs
-```
+The limit is written to `/etc/modprobe.d/zfs-arc.conf` for the next boot and
+also applied to the running module through
+`/sys/module/zfs/parameters/zfs_arc_max`, so no reboot is needed. The ARC
+shrinks to the new limit gradually rather than all at once. Removing a host
+from `zfs_arc_max` sets the running value back to `0` (the OpenZFS default).
 
 ## replication
 
@@ -198,12 +196,14 @@ A brief guide to setting up a zfs mirrored pair.
      -O keylocation=file:///root/tank.key \
      -O compression=zstd \
      -O atime=off \
-     -o autotrim=on \ # only for SSD
+     -o autotrim=on \
      -O acltype=posixacl \
      -O xattr=sa \
      -o autoexpand=on \
      tank mirror /dev/disk/by-id/usb-DISK1... /dev/disk/by-id/usb-DISK2...
    ```
+
+   Leave out `-o autotrim=on` for spinning disks (it only applies to SSDs).
 
 6. Create dataset for a given service (the mountpoint is optional and otherwise
    mounts at `/tank/myservice`; custom mountpoint options must be passed to
@@ -225,12 +225,31 @@ previous host otherwise you may need to pass `-f` when importing to a new host.
 
 After running ansible it's necessary to manually import the pool. After the
 initial ansible run (which creates and enables but does not start the unlock and
-scrub jobs) add the unlock key (e.g., `/root/tank.key`) and then run:
+scrub jobs; missing keys are skipped) add the unlock key (e.g.,
+`/root/tank.key`) and then run:
 
 ```sh
 sudo zpool import # see what's available
 sudo zpool import tank # `sudo zpool import -f tank` if necessary
 ```
+
+Then run ansible again so it can fix the key permissions for the newly imported
+pool.
+
+### scrubbing
+
+`zfs-scrub@<pool>.service` runs `zpool scrub -w`, so the unit stays active for
+as long as the scrub runs. It is skipped if a scrub is already in progress,
+and stopping it pauses the scrub (starting it again resumes):
+
+```sh
+systemctl status zfs-scrub@tank.service
+sudo systemctl stop zfs-scrub@tank.service   # pause
+sudo systemctl start zfs-scrub@tank.service  # resume / start
+```
+
+Start it with `--no-block` from scripts, otherwise `systemctl start` waits for
+the unit to become active.
 
 ### unlocking on truenas
 

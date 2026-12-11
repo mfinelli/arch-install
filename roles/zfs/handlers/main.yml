@@ -1,4 +1,8 @@
 ---
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
 - name: Restart zfs-zed
   ansible.builtin.systemd:
     daemon_reload: true
