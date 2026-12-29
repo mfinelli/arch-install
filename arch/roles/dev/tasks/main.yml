@@ -103,8 +103,10 @@
       - delve
       - go
       - go-critic
-      - go-tools
       - go-licenses
+      - go-tools
+      - goda
+      - golangci-lint
       - gopls
       - staticcheck
     state: present
@@ -118,6 +120,14 @@
       - cargo-outdated
       - rust
       - rust-analyzer
+    state: present
+
+- name: Installing python dependencies
+  when: mtype != 'media'
+  become: true
+  community.general.pacman:
+    name:
+      - python-pytest
     state: present
 
 - name: Installing valkey
